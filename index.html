@@ -182,6 +182,10 @@ button,input,label,a{touch-action:manipulation;-webkit-tap-highlight-color:trans
 @media (prefers-reduced-motion:no-preference){.ro-on .ro-item>*:first-child{animation:wig .5s ease-in-out infinite alternate}}
 @keyframes wig{from{transform:rotate(-.6deg)}to{transform:rotate(.6deg)}}
 .sertag{display:inline-block;align-self:flex-start;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--ink);color:#fff!important;font-size:10px!important;font-weight:900;letter-spacing:.5px;padding:1px 6px;margin-bottom:3px}
+.same-t b small{font-weight:700;font-size:12px;color:var(--muted);margin-left:4px}
+.why{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+.why i{font-style:normal;font-size:10px;font-weight:900;color:var(--ink)!important;background:var(--yellow);border:1.5px solid var(--ink);padding:0 6px;border-radius:999px}
+.why i.r{background:#ffd6e8}
 .stag{position:absolute;left:8px;top:8px;background:var(--ink);color:var(--yellow);font-family:var(--display);font-size:13px;letter-spacing:1px;padding:1px 7px;border:2px solid #fff}
 .scard{border-top:7px solid var(--c)}
 .badge{position:absolute;top:8px;right:8px;background:var(--red);color:#fff;border:2px solid var(--ink);font-family:var(--display);font-size:15px;padding:1px 7px;border-radius:999px;box-shadow:2px 2px 0 var(--ink)}
@@ -363,10 +367,17 @@ function allCharCard(c){
     .replace('</div>\n    ${','</div>\n    ${')
     .replace(/(<div class="cap">)/,`$1${x?`<span class="sertag">${esc(x.name)}</span>`:''}`);
 }
+function matchWhy(c,o){
+  const h=norm(c.heroName),n=norm(c.name),oh=norm(o.heroName),on=norm(o.name),k=charKey(c);
+  const why=[];
+  if((h&&h===oh)||(k&&k===charKey(o)))why.push('hero');
+  if(n&&n===on)why.push('real');
+  return why;
+}
 function sameName(c){
-  const k=charKey(c);if(!k)return [];
+  if(!charKey(c)&&!norm(c.name))return [];
   const order=m=>MEDIA.findIndex(x=>x.k===m);
-  return S.chars.filter(o=>o.id!==c.id&&charKey(o)===k)
+  return S.chars.filter(o=>o.id!==c.id&&matchWhy(c,o).length)
     .sort((a,b)=>order(mediaOfChar(a))-order(mediaOfChar(b))||(a.createdAt||0)-(b.createdAt||0));
 }
 const pcol=p=>(COLORS.find(x=>x.k===(p&&p.color))||COLORS[0]).c;
@@ -774,12 +785,14 @@ function vChar(v){
     </div>
   </div>`;
 }
-function sameBlock(o){
+function sameBlock(o,c){
   const md=MD(mediaOfChar(o)),x=o.seriesId&&ser(o.seriesId),t=!x&&title(o.titleId),p=pub(charPubId(o));
+  const why=matchWhy(c,o);
   const imgs=[o.imageId].concat((o.variants||[]).map(v=>v.assetId)).filter(Boolean);
   return `<section class="same panel" style="--mc:${md.c}">
     <div class="same-head"><span class="mtag">${md.n}</span>
-      <div class="same-t"><b>${esc(x?x.name:(t?t.name:''))}</b><span>${esc([p&&p.name,o.heroName&&o.name?o.name:''].filter(Boolean).join(' ／ '))}</span></div>
+      <div class="same-t"><b>${esc(heroOf(o))}${o.heroName&&o.name?`<small>（${esc(o.name)}）</small>`:''}</b><span>${esc([x?x.name:(t?t.name:''),p&&p.name].filter(Boolean).join(' ／ '))}</span>
+        <span class="why">${why.includes('hero')?'<i>ヒーロー名が同じ</i>':''}${why.includes('real')?'<i class="r">本名が同じ</i>':''}</span></div>
       <button class="btn sm" data-act="open-char" data-id="${esc(o.id)}">開く</button></div>
     <div class="same-strip">${imgs.length?imgs.map((a,i)=>`<button data-act="same-lb" data-id="${esc(o.id)}" data-i="${i}" aria-label="画像を拡大"><img src="${src(a)}" alt="" loading="lazy"></button>`).join(''):'<span class="muted" style="padding:8px 0">画像はまだありません</span>'}</div>
   </section>`;
@@ -792,9 +805,9 @@ function vVar(v){
    <div style="margin-top:16px"></div>${listGrid({key:'vars:'+c.id,col:'vars',cid:c.id,items:vars,cls:'g-img',card:(x,i)=>`<button class="card panel" data-act="var-lb" data-i="${i}">
      <div class="thumb t34"><img src="${src(x.assetId)}" alt="${esc(x.label||'ヴァリアント')}" loading="lazy"></div>
      ${x.label?`<div class="cap"><b>${esc(x.label)}</b></div>`:''}</button>`,add:addTile('add-variant','ヴァリアント画像を追加'),empty:!vars.length&&!S.canEdit?'<div class="empty">まだヴァリアント画像がありません</div>':''})}`+
-   (others.length?`<h2 class="sec">ほかの作品の ${esc(heroOf(c))}<small>${others.length}</small></h2>
-   <p class="hint" style="margin:-6px 0 14px">コミック・アニメ・映画・ゲームを問わず、同じ名前で登録したキャラクターです</p>
-   <div class="same-list">${others.map(sameBlock).join('')}</div>`:'');
+   (others.length?`<h2 class="sec">ほかの ${esc(heroOf(c))}<small>${others.length}</small></h2>
+   <p class="hint" style="margin:-6px 0 14px">コミック・アニメ・映画・ゲームを問わず、ヒーロー名か本名が同じキャラクターです</p>
+   <div class="same-list">${others.map(o=>sameBlock(o,c)).join('')}</div>`:'');
 }
 
 /* ---------- lightbox ---------- */
