@@ -186,6 +186,15 @@ button,input,label,a{touch-action:manipulation;-webkit-tap-highlight-color:trans
 .why{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
 .why i{font-style:normal;font-size:10px;font-weight:900;color:var(--ink)!important;background:var(--yellow);border:1.5px solid var(--ink);padding:0 6px;border-radius:999px}
 .why i.r{background:#ffd6e8}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 10px;margin:0 0 6px;align-items:center;-webkit-overflow-scrolling:touch;scrollbar-width:thin}
+.chips-l{font-size:11px;font-weight:900;letter-spacing:1px;background:var(--ink);color:#fff;padding:3px 8px;flex:none}
+.chip{flex:none;font-weight:900;font-size:13px;border:2px solid var(--ink);background:#fff;border-radius:999px;padding:6px 12px;cursor:pointer;box-shadow:2px 2px 0 var(--ink);white-space:nowrap}
+.chip b{font-family:var(--display);font-weight:400;font-size:15px;margin-left:6px;color:var(--red)}
+.chip.on{background:var(--ink);color:var(--yellow)}
+.chip.on b{color:#fff}
+.teamlink{font:inherit;font-weight:900;background:var(--yellow);border:2px solid var(--ink);border-radius:999px;padding:2px 10px;margin:0 6px 6px 0;cursor:pointer;box-shadow:2px 2px 0 var(--ink)}
+.teamlink::after{content:" ›"}
+.medtag{display:inline-block;align-self:flex-start;background:var(--mc);border:1.5px solid var(--ink);color:var(--ink)!important;font-size:10px!important;font-weight:900;padding:0 6px;margin-bottom:3px}
 .stag{position:absolute;left:8px;top:8px;background:var(--ink);color:var(--yellow);font-family:var(--display);font-size:13px;letter-spacing:1px;padding:1px 7px;border:2px solid #fff}
 .scard{border-top:7px solid var(--c)}
 .badge{position:absolute;top:8px;right:8px;background:var(--red);color:#fff;border:2px solid var(--ink);font-family:var(--display);font-size:15px;padding:1px 7px;border-radius:999px;box-shadow:2px 2px 0 var(--ink)}
@@ -360,6 +369,23 @@ function pickCandidates(k){
   else if(k.kind==='title'){fromTitles([title(k.id)].filter(Boolean));fromChars(charsOf(k.id))}
   return out.slice(0,120);
 }
+const splitTeams=t=>(t||'').split(/[,、，/／&＆;；\n]+/).map(x=>x.trim()).filter(Boolean);
+const teamKeys=c=>splitTeams(c.team).map(norm).filter(Boolean);
+function teamsOf(chars){
+  const m=new Map();
+  chars.forEach(c=>splitTeams(c.team).forEach(l=>{const k=norm(l);if(!k)return;const e=m.get(k)||{k,l,n:0};e.n++;m.set(k,e)}));
+  return [...m.values()].sort((a,b)=>b.n-a.n||a.l.localeCompare(b.l));
+}
+function byTeam(chars){
+  const f=S.teamF;if(!f)return chars;
+  return f==='__none'?chars.filter(c=>!teamKeys(c).length):chars.filter(c=>teamKeys(c).includes(f));
+}
+function teamBar(chars){
+  const ts=teamsOf(chars);if(!ts.length)return '';
+  const none=chars.filter(c=>!teamKeys(c).length).length;
+  const chip=(k,l,n)=>`<button class="chip${(S.teamF||'')===k?' on':''}" data-act="team-f" data-k="${esc(k)}">${esc(l)}<b>${n}</b></button>`;
+  return `<div class="chips" role="group" aria-label="所属チームで絞り込む"><span class="chips-l">所属</span>${chip('','すべて',chars.length)}${ts.map(t=>chip(t.k,t.l,t.n)).join('')}${none?chip('__none','所属なし',none):''}</div>`;
+}
 function charsOfMedia(pid,m){const out=[];seriesOfMedia(pid,m).forEach(x=>charsOfSeries(x.id).forEach(c=>out.push(c)));return out}
 function allCharCard(c){
   const x=ser(c.seriesId),n=(c.variants||[]).length+sameName(c).length;
@@ -532,7 +558,7 @@ async function delSeries(x){await delOwnCover(x);for(const t of titlesOfSeries(x
 async function delPub(p){await delOwnCover(p);for(const k in (p.mcovers||{})){const mc=p.mcovers[k];if(mc&&mc.own)await delAsset(mc.id)}for(const x of seriesOf(p.id))await delSeries(x);for(const t of titlesOf(p.id))await delTitle(t);await wr(ref('publishers',p.id).delete())}
 
 /* ---------- navigation ---------- */
-function setStack(s){S.stack=s;S.lb=null;S.reorder=null;S.mq='';render();window.scrollTo(0,0)}
+function setStack(s){S.stack=s;S.lb=null;S.reorder=null;S.mq='';S.teamF='';render();window.scrollTo(0,0)}
 function go(v){setStack(S.stack.concat([v]))}
 function pathPub(id){return [{v:'home'},{v:'pub',id}]}
 function pathMedia(pid,m){return pathPub(pid).concat([{v:'media',id:pid,m}])}
@@ -543,7 +569,7 @@ function validateStack(){
   if(!allLoaded())return;
   for(let i=1;i<S.stack.length;i++){
     const e=S.stack[i];
-    const ok=e.v==='pub'||e.v==='media'?pub(e.id):e.v==='series'?ser(e.id):e.v==='title'?title(e.id):char(e.id);
+    const ok=e.v==='team'?true:e.v==='pub'||e.v==='media'?pub(e.id):e.v==='series'?ser(e.id):e.v==='title'?title(e.id):char(e.id);
     if(!ok){S.stack=S.stack.slice(0,i);return}
   }
 }
@@ -551,6 +577,7 @@ function crumbName(e){
   if(e.v==='home')return 'TOP';
   if(e.v==='pub')return (pub(e.id)||{}).name||'';
   if(e.v==='media')return MD(e.m).n;
+  if(e.v==='team')return e.l;
   if(e.v==='series')return (ser(e.id)||{}).name||'';
   if(e.v==='title')return (title(e.id)||{}).name||'';
   if(e.v==='char'){const c=char(e.id);return c?heroOf(c):''}
@@ -574,6 +601,7 @@ function render(){
   else if(v.v==='title')h+=vTitle(v);
   else if(v.v==='char')h+=vChar(v);
   else if(v.v==='var')h+=vVar(v);
+  else if(v.v==='team')h+=vTeam(v);
   app.innerHTML=h;
   if(v.v==='home'){
     const q=$('#q');
@@ -711,6 +739,7 @@ function vMedia(v){
    </div>`;
   if(tab==='chars'){
     return top+`<p class="hint" style="margin:-6px 0 12px">${esc(p.name)} の${esc(m.n)}に登録したキャラクター全員です（シリーズ順）。追加はそれぞれのシリーズのページからできます。</p>
+     ${teamBar(all)}
      ${all.length>8?`<div class="search" style="margin:0 0 16px"><input id="mq" type="text" placeholder="この中から探す（ヒーロー名・本名・所属）" aria-label="キャラクターを絞り込む" autocomplete="off" value="${esc(S.mq||'')}"></div>`:''}
      <div id="mres">${mediaCharsGrid(all)}</div>`;
   }
@@ -719,10 +748,20 @@ function vMedia(v){
 }
 function mediaCharsGrid(all){
   const q=norm(S.mq||'');
-  const list=q?all.filter(c=>norm([c.heroName,c.name,c.team].join(' ')).includes(q)):all;
+  const base=byTeam(all);
+  const list=q?base.filter(c=>norm([c.heroName,c.name,c.team].join(' ')).includes(q)):base;
   if(!all.length)return '<div class="empty">まだキャラクターがいません。シリーズのページの「キャラクター一覧」から追加できます。</div>';
   if(!list.length)return '<div class="empty">見つかりませんでした</div>';
   return `<div class="grid g-img">${list.map(allCharCard).join('')}</div>`;
+}
+function vTeam(v){
+  const list=S.chars.filter(c=>teamKeys(c).includes(v.k));
+  const order=m=>MEDIA.findIndex(x=>x.k===m);
+  list.sort((a,b)=>String(charPubId(a)).localeCompare(String(charPubId(b)))||order(mediaOfChar(a))-order(mediaOfChar(b))||ordOf(a)-ordOf(b));
+  const pubs=[...new Set(list.map(charPubId))].map(pub).filter(Boolean);
+  return head('#2a2a2a','TEAM',v.l,`メンバー ${list.length}${pubs.length?`　／　${pubs.map(p=>esc(p.name)).join('・')}`:''}`)+
+   `<p class="hint" style="margin:14px 0">出版社・ジャンル・シリーズをまたいで、所属に「${esc(v.l)}」と書いたキャラクターです</p>
+   ${list.length?`<div class="grid g-img">${list.map(c=>allCharCard(c).replace(/(<div class="cap">)/,`$1<span class="medtag" style="--mc:${MD(mediaOfChar(c)).c}">${MD(mediaOfChar(c)).n}</span>`)).join('')}</div>`:'<div class="empty">メンバーがいません</div>'}`;
 }
 function vSeries(v){
   const x=ser(v.id);if(!x)return '';
@@ -730,7 +769,7 @@ function vSeries(v){
   const m=MD(mediaOf(x));
   const sub=[p?`<button class="linkish" data-act="open-pub" data-id="${esc(p.id)}">${esc(p.name)}</button>`:'',p?`<button class="linkish" data-act="open-media" data-id="${esc(p.id)}" data-m="${m.k}">${m.n}</button>`:''].filter(Boolean).join('　／　');
   const body=tab==='chars'
-    ?listGrid({key:'schars:'+x.id,col:'characters',items:ch,card:charCard,cls:'g-img',add:addTile('add-char','キャラクターを追加',x.id),empty:!ch.length&&!S.canEdit?'<div class="empty">まだキャラクターがいません</div>':''})
+    ?teamBar(ch)+listGrid({key:'schars:'+x.id,col:'characters',items:byTeam(ch),card:charCard,cls:'g-img',add:addTile('add-char','キャラクターを追加',x.id),empty:!ch.length&&!S.canEdit?'<div class="empty">まだキャラクターがいません</div>':''})
     :`<p class="hint" style="margin:-4px 0 14px">${esc(m.ex)} など</p>
       ${listGrid({key:'works:'+x.id,col:'titles',items:ts,card:titleCard,cls:'g-img',add:addTile('add-title','作品を追加',x.id),empty:!ts.length&&!S.canEdit?'<div class="empty">まだ作品がありません</div>':''})}`;
   return head(pcol(p),m.en+' ／ SERIES',x.name,sub,acts('edit-series','del-series',x.id,pickBtn('series',x.id)),seriesCover(x))+
@@ -752,7 +791,7 @@ function vTitle(v){
       ${c.label||c.artist?`<div class="cap">${c.label?`<b>${esc(c.label)}</b>`:''}${c.artist?`<span>${esc(c.artist)}</span>`:''}</div>`:''}
     </button>`,add:addTile('add-cover',cvLabel(t)+'を追加',t.id),empty:!cs.length&&!S.canEdit?`<div class="empty">まだ${cvLabel(t)}がありません</div>`:''});
   }else{
-    body=listGrid({key:'tchars:'+t.id,col:'characters',items:ch,card:charCard,cls:'g-img',add:addTile('add-char','キャラクターを追加',t.id),empty:!ch.length&&!S.canEdit?'<div class="empty">まだキャラクターがいません</div>':''});
+    body=teamBar(ch)+listGrid({key:'tchars:'+t.id,col:'characters',items:byTeam(ch),card:charCard,cls:'g-img',add:addTile('add-char','キャラクターを追加',t.id),empty:!ch.length&&!S.canEdit?'<div class="empty">まだキャラクターがいません</div>':''});
   }
   const top=head(colOfTitle(t),MD(mediaOfTitle(t)).en+' ／ TITLE',t.name,sub,acts('edit-title','del-title',t.id,pickBtn('title',t.id)),titleCover(t))+
    (t.note?`<p class="note panel">${esc(t.note)}</p>`:'');
@@ -779,7 +818,7 @@ function vChar(v){
       <h1 class="hero-name">${esc(heroOf(c))}</h1>
       ${c.heroName&&c.name?`<div class="real"><span>本名</span>${esc(c.name)}</div>`:''}
       <button class="variant-btn" data-act="open-variants">VARIANTS<b>${vars.length+sameName(c).length}</b><small>${sameName(c).length?`ほかの画像・ほかの作品 ${sameName(c).length}`:'ほかの画像'}</small></button>
-      ${facts.length?`<dl class="facts">${facts.map(f=>`<dt>${f[0]}</dt><dd>${esc(f[1])}</dd>`).join('')}</dl>`:''}
+      ${facts.length?`<dl class="facts">${facts.map(f=>`<dt>${f[0]}</dt><dd>${f[0]==='所属'?splitTeams(f[1]).map(l=>`<button class="teamlink" data-act="open-team" data-k="${esc(norm(l))}" data-l="${esc(l)}">${esc(l)}</button>`).join(''):esc(f[1])}</dd>`).join('')}</dl>`:''}
       ${c.intro?`<div class="intro panel">${esc(c.intro)}</div>`:(S.canEdit?'<p class="muted">「編集」からキャラ紹介を書けます。</p>':'')}
       ${acts('edit-char','del-char',c.id)}
     </div>
@@ -1010,7 +1049,9 @@ document.addEventListener('click',e=>{
     case 'open-char':setStack(pathChar(id));break;
     case 'open-char-here':go({v:'char',id});break;
     case 'open-variants':go({v:'var',id:v.id});break;
-    case 'tab':v.tab=b.dataset.k;S.reorder=null;render();break;
+    case 'tab':v.tab=b.dataset.k;S.reorder=null;S.teamF='';render();break;
+    case 'team-f':S.teamF=b.dataset.k;S.reorder=null;render();break;
+    case 'open-team':go({v:'team',k:b.dataset.k,l:b.dataset.l});break;
     case 'add-pub':pubForm();break;
     case 'edit-pub':pubForm(pub(id));break;
     case 'del-pub':{const p=pub(id);const n=titlesOf(id).length,m=seriesOf(id).length;
