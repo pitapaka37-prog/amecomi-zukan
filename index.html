@@ -115,7 +115,7 @@ button,input,label,a{touch-action:manipulation;-webkit-tap-highlight-color:trans
 .page-head::after{content:"";position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.22) 1.8px,transparent 2.2px);background-size:11px 11px;-webkit-mask-image:linear-gradient(110deg,transparent 45%,#000);mask-image:linear-gradient(110deg,transparent 45%,#000);pointer-events:none}
 .page-head>*{position:relative;z-index:1}
 .page-head h1{font-family:var(--display);font-weight:400;font-size:clamp(32px,6.5vw,56px);margin:6px 0 2px;line-height:1;text-shadow:3px 3px 0 var(--ink);word-break:break-word;text-wrap:balance}
-.page-head .sub{font-weight:700;font-size:14px}
+.page-head .sub{font-weight:700;font-size:14px;text-shadow:1.5px 1.5px 0 var(--ink),-1px -1px 0 var(--ink)}
 .tag{display:inline-block;background:#fff;color:var(--ink);font-weight:900;font-size:11px;letter-spacing:2px;padding:2px 8px;border:2px solid var(--ink)}
 .head-acts{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
 .linkish{background:none;border:0;padding:0;color:#fff;text-decoration:underline;cursor:pointer;font-weight:700}
@@ -137,7 +137,7 @@ button,input,label,a{touch-action:manipulation;-webkit-tap-highlight-color:trans
 
 /* character card */
 .ccard{border-top:7px solid var(--c)}
-.ccard .hn{font-size:21px;line-height:1.05;word-break:break-word}
+.ccard .hn{font-size:21px;line-height:1.05;word-break:break-word;color:var(--ink)}
 .g-media{grid-template-columns:repeat(4,minmax(0,1fr))}
 @media (max-width:760px){.g-media{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}}
 .mtile .mt-art{aspect-ratio:4/3;background:var(--mc);border-bottom:3px solid var(--ink);position:relative;overflow:hidden;display:flex;align-items:flex-end}
@@ -181,6 +181,7 @@ button,input,label,a{touch-action:manipulation;-webkit-tap-highlight-color:trans
 .ro-ctl button[disabled]{opacity:.3;cursor:default}
 @media (prefers-reduced-motion:no-preference){.ro-on .ro-item>*:first-child{animation:wig .5s ease-in-out infinite alternate}}
 @keyframes wig{from{transform:rotate(-.6deg)}to{transform:rotate(.6deg)}}
+.sertag{display:inline-block;align-self:flex-start;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--ink);color:#fff!important;font-size:10px!important;font-weight:900;letter-spacing:.5px;padding:1px 6px;margin-bottom:3px}
 .stag{position:absolute;left:8px;top:8px;background:var(--ink);color:var(--yellow);font-family:var(--display);font-size:13px;letter-spacing:1px;padding:1px 7px;border:2px solid #fff}
 .scard{border-top:7px solid var(--c)}
 .badge{position:absolute;top:8px;right:8px;background:var(--red);color:#fff;border:2px solid var(--ink);font-family:var(--display);font-size:15px;padding:1px 7px;border-radius:999px;box-shadow:2px 2px 0 var(--ink)}
@@ -355,6 +356,13 @@ function pickCandidates(k){
   else if(k.kind==='title'){fromTitles([title(k.id)].filter(Boolean));fromChars(charsOf(k.id))}
   return out.slice(0,120);
 }
+function charsOfMedia(pid,m){const out=[];seriesOfMedia(pid,m).forEach(x=>charsOfSeries(x.id).forEach(c=>out.push(c)));return out}
+function allCharCard(c){
+  const x=ser(c.seriesId),n=(c.variants||[]).length+sameName(c).length;
+  return charCard(c).replace('data-act="open-char"','data-act="open-char-here"')
+    .replace('</div>\n    ${','</div>\n    ${')
+    .replace(/(<div class="cap">)/,`$1${x?`<span class="sertag">${esc(x.name)}</span>`:''}`);
+}
 function sameName(c){
   const k=charKey(c);if(!k)return [];
   const order=m=>MEDIA.findIndex(x=>x.k===m);
@@ -513,7 +521,7 @@ async function delSeries(x){await delOwnCover(x);for(const t of titlesOfSeries(x
 async function delPub(p){await delOwnCover(p);for(const k in (p.mcovers||{})){const mc=p.mcovers[k];if(mc&&mc.own)await delAsset(mc.id)}for(const x of seriesOf(p.id))await delSeries(x);for(const t of titlesOf(p.id))await delTitle(t);await wr(ref('publishers',p.id).delete())}
 
 /* ---------- navigation ---------- */
-function setStack(s){S.stack=s;S.lb=null;S.reorder=null;render();window.scrollTo(0,0)}
+function setStack(s){S.stack=s;S.lb=null;S.reorder=null;S.mq='';render();window.scrollTo(0,0)}
 function go(v){setStack(S.stack.concat([v]))}
 function pathPub(id){return [{v:'home'},{v:'pub',id}]}
 function pathMedia(pid,m){return pathPub(pid).concat([{v:'media',id:pid,m}])}
@@ -568,7 +576,7 @@ function renderFab(v){
   const f=$('#fab');let a=null;
   if(S.ready&&S.canEdit&&!S.reorder){
     if(v.v==='home')a=['add-pub','','出版社を追加'];
-    else if(v.v==='media')a=['add-series',v.id,'シリーズを追加'];
+    else if(v.v==='media')a=(v.tab||'series')==='chars'?null:['add-series',v.id,'シリーズを追加'];
     else if(v.v==='series')a=v.tab==='chars'?['add-char',v.id,'キャラを追加']:['add-title',v.id,'作品を追加'];
     else if(v.v==='title'){const t=title(v.id);a=(v.tab||'covers')==='covers'||(t&&t.seriesId&&ser(t.seriesId))?['add-cover',v.id,cvLabel(t)+'を追加']:['add-char',v.id,'キャラを追加']}
     else if(v.v==='var')a=['add-variant','','画像を追加'];
@@ -681,14 +689,29 @@ function vPub(v){
 }
 function vMedia(v){
   const p=pub(v.id);if(!p)return '';
-  const m=MD(v.m),ss=seriesOfMedia(p.id,m.k);
+  const m=MD(v.m),ss=seriesOfMedia(p.id,m.k),all=charsOfMedia(p.id,m.k),tab=v.tab||'series';
   const mimg=mediaCover(p,m.k);
-  return `<section class="page-head panel mhead${mimg?' has-img':''}" style="--c:${pcol(p)};--mc:${m.c}">${mimg?`<img class="head-img" src="${src(mimg)}" alt="">`:''}<span class="tag">${m.en}</span><h1>${esc(m.n)}</h1>
-    <div class="sub"><button class="linkish" data-act="open-pub" data-id="${esc(p.id)}">${esc(p.name)}</button>　／　シリーズ ${ss.length}</div>
+  const top=`<section class="page-head panel mhead${mimg?' has-img':''}" style="--c:${pcol(p)};--mc:${m.c}">${mimg?`<img class="head-img" src="${src(mimg)}" alt="">`:''}<span class="tag">${m.en}</span><h1>${esc(m.n)}</h1>
+    <div class="sub"><button class="linkish" data-act="open-pub" data-id="${esc(p.id)}">${esc(p.name)}</button>　／　シリーズ ${ss.length}　／　キャラ ${all.length}</div>
     ${S.canEdit?`<div class="head-acts">${pickBtn('media',p.id,m.k)}</div>`:''}</section>
-   <h2 class="sec">シリーズ<small>${ss.length}</small></h2>
-   <p class="hint" style="margin:-6px 0 14px">例：Spider-Man、X-Men、Avengers などの大きなくくり</p>
+   <div class="tabs" role="tablist">
+     <button class="tab ${tab==='series'?'on':''}" role="tab" aria-selected="${tab==='series'}" data-act="tab" data-k="series">シリーズ一覧<b>${ss.length}</b></button>
+     <button class="tab ${tab==='chars'?'on':''}" role="tab" aria-selected="${tab==='chars'}" data-act="tab" data-k="chars">全キャラクター<b>${all.length}</b></button>
+   </div>`;
+  if(tab==='chars'){
+    return top+`<p class="hint" style="margin:-6px 0 12px">${esc(p.name)} の${esc(m.n)}に登録したキャラクター全員です（シリーズ順）。追加はそれぞれのシリーズのページからできます。</p>
+     ${all.length>8?`<div class="search" style="margin:0 0 16px"><input id="mq" type="text" placeholder="この中から探す（ヒーロー名・本名・所属）" aria-label="キャラクターを絞り込む" autocomplete="off" value="${esc(S.mq||'')}"></div>`:''}
+     <div id="mres">${mediaCharsGrid(all)}</div>`;
+  }
+  return top+`<p class="hint" style="margin:-6px 0 14px">例：Spider-Man、X-Men、Avengers などの大きなくくり</p>
    ${listGrid({key:'series:'+p.id+':'+m.k,col:'series',items:ss,card:seriesCard,cls:'g-img',add:addTile('add-series','シリーズを追加',p.id),empty:!ss.length&&!S.canEdit?'<div class="empty">まだシリーズがありません</div>':''})}`;
+}
+function mediaCharsGrid(all){
+  const q=norm(S.mq||'');
+  const list=q?all.filter(c=>norm([c.heroName,c.name,c.team].join(' ')).includes(q)):all;
+  if(!all.length)return '<div class="empty">まだキャラクターがいません。シリーズのページの「キャラクター一覧」から追加できます。</div>';
+  if(!list.length)return '<div class="empty">見つかりませんでした</div>';
+  return `<div class="grid g-img">${list.map(allCharCard).join('')}</div>`;
 }
 function vSeries(v){
   const x=ser(v.id);if(!x)return '';
@@ -972,6 +995,7 @@ document.addEventListener('click',e=>{
     case 'open-pub':setStack(pathPub(id));break;
     case 'open-title':setStack(pathTitle(id));break;
     case 'open-char':setStack(pathChar(id));break;
+    case 'open-char-here':go({v:'char',id});break;
     case 'open-variants':go({v:'var',id:v.id});break;
     case 'tab':v.tab=b.dataset.k;S.reorder=null;render();break;
     case 'add-pub':pubForm();break;
@@ -1022,7 +1046,8 @@ document.addEventListener('click',e=>{
     case 'pick-auto':if(S.busy)break;S.busy=true;setCover(S.picker,'',false).then(()=>{S.busy=false;closeModal();toast('自動に戻しました')},e=>{S.busy=false;showErr(e.message||msg(e))});break;
   }
 });
-document.addEventListener('input',e=>{if(e.target.id==='q'){S.q=e.target.value;renderResults()}});
+document.addEventListener('input',e=>{if(e.target.id==='q'){S.q=e.target.value;renderResults()}
+  if(e.target.id==='mq'){S.mq=e.target.value;const v=cur(),r=$('#mres');if(r&&v.v==='media')r.innerHTML=mediaCharsGrid(charsOfMedia(v.id,v.m))}});
 document.addEventListener('focusin',e=>{if(e.target.id==='q')S.qFocus=true});
 document.addEventListener('focusout',e=>{if(e.target.id==='q')S.qFocus=false});
 document.addEventListener('keydown',e=>{
